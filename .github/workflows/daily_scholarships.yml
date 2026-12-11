@@ -1,0 +1,43 @@
+name: Daily Scholarship Scraper
+
+on:
+  schedule:
+    # Runs automatically every day at 03:00 UTC (06:00 AM Kuwait time)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone, Run Scraper, and Push Updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="${GITHUB_REF_NAME:-main}"
+          git clone --depth=1 --branch "$BRANCH" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+
+          if [ -f requirements.txt ]; then
+            python3 -m pip install --upgrade pip
+            pip install -r requirements.txt
+          fi
+
+          python3 scraper.py
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [ -f data/scholarships.json ]; then
+            git add data/scholarships.json
+          fi
+
+          if git diff --staged --quiet; then
+            echo "No new scholarships found today."
+          else
+            git commit -m "Auto-Update: Daily scholarships ($(date -u +'%Y-%m-%d')) [skip ci]"
+            git push origin "$BRANCH"
+          fi
